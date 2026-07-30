@@ -1,0 +1,10 @@
+# Ignore video clips and images
+*.mp4
+*.avi
+*.png
+*.jpg
+clips/
+
+# Ignore Python cache
+__pycache__/
+*.pyc
