@@ -1,5 +1,11 @@
 import os
 import sys
+
+# Force FFmpeg to use TCP for RTSP instead of UDP, which is far more
+# resilient to packet loss/reordering on home networks. Must be set
+# before OpenCV opens any capture.
+os.environ.setdefault('OPENCV_FFMPEG_CAPTURE_OPTIONS', 'rtsp_transport;tcp')
+
 import cv2
 import numpy as np
 import math
