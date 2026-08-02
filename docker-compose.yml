@@ -10,3 +10,4 @@ services:
       - /dev/dri:/dev/dri 
     environment:
       - TZ=America/New_York
+      - RTSP_URL=${RTSP_URL}

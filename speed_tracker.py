@@ -1,3 +1,5 @@
+import os
+import sys
 import cv2
 import numpy as np
 import math
@@ -19,25 +21,44 @@ pts_target = np.float32([[0, 0], [0, height_pixels], [width_pixels, 0], [width_p
 matrix = cv2.getPerspectiveTransform(pts_source, pts_target)
 
 # --- 2. INITIALIZE YOLO TRACKER (This is the line that was missing!) ---
-model = YOLO('yolov8n.pt') 
+print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Loading YOLO model...")
+model = YOLO('yolov8n.pt')
+print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Model loaded.")
 
 # --- 3. VIDEO PROCESSING SETUP ---
-# Using your exact RTSP stream
-rtsp_url = 'rtsp://USER:PASSWORD@192.168.1.122:554/cam/realmonitor?channel=1&subtype=0' 
-cap = cv2.VideoCapture(rtsp_url)
+rtsp_url = os.environ.get('RTSP_URL')
+if not rtsp_url:
+    sys.exit("RTSP_URL environment variable is not set.")
 
-# Optimize OpenCV for live streams to reduce buffer lag
-cap.set(cv2.CAP_PROP_BUFFERSIZE, 2) 
+def connect(url):
+    safe_url = url.split('@', 1)[-1]
+    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Connecting to rtsp://***:***@{safe_url}...")
+    capture = cv2.VideoCapture(url)
+    capture.set(cv2.CAP_PROP_BUFFERSIZE, 2)
+    if capture.isOpened():
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Connected to stream.")
+    else:
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Failed to open stream.")
+    return capture
 
-vehicle_data = {} 
-MOTION_THRESHOLD_PIXELS = 15 
+cap = connect(rtsp_url)
 
-while cap.isOpened():
+vehicle_data = {}
+MOTION_THRESHOLD_PIXELS = 15
+
+while True:
+    if not cap.isOpened():
+        print("Stream not open. Retrying in 5s...")
+        time.sleep(5)
+        cap = connect(rtsp_url)
+        continue
+
     ret, frame = cap.read()
     if not ret:
         print("Stream disconnected. Attempting to reconnect...")
+        cap.release()
         time.sleep(5)
-        cap = cv2.VideoCapture(rtsp_url)
+        cap = connect(rtsp_url)
         continue
     
     # Run YOLO tracking
