@@ -18,11 +18,13 @@ torch.backends.mkldnn.enabled = False
 from ultralytics import YOLO
 
 # --- 1. SET UP THE PERSPECTIVE MATRIX ---
-pts_source = np.float32([[262, 132], [258, 145], [371, 137], [373, 145]])
+# Calibrated against the 704x480 driveway zone (top edge = far/near garage,
+# bottom edge = near/close to camera; cars travel vertically in frame here).
+pts_source = np.float32([[510, 195], [650, 195], [510, 270], [650, 270]])
 scale = 10
-distance_feet = 30
-width_pixels = distance_feet * scale 
-height_pixels = 150 
+distance_feet = 25
+width_pixels = distance_feet * scale
+height_pixels = 150
 pts_target = np.float32([[0, 0], [0, height_pixels], [width_pixels, 0], [width_pixels, height_pixels]])
 matrix = cv2.getPerspectiveTransform(pts_source, pts_target)
 
@@ -51,6 +53,7 @@ cap = connect(rtsp_url)
 
 vehicle_data = {}
 MOTION_THRESHOLD_PIXELS = 15
+MIN_TRAVEL_FRACTION = 0.8
 
 # --- 4. DEBUG SNAPSHOTS ---
 # Periodically write the latest frame (with detection boxes and the
@@ -161,7 +164,7 @@ while True:
                 if data['entry_time'] is not None and not data['speed_calculated']:
                     distance_covered_pixels = abs(data['latest_x_transformed'] - data['entry_x_transformed'])
                     
-                    if distance_covered_pixels >= 250:
+                    if distance_covered_pixels >= MIN_TRAVEL_FRACTION * width_pixels:
                         distance_covered_feet = distance_covered_pixels / scale
                         time_seconds = data['latest_time'] - data['entry_time'] 
                         
