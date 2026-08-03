@@ -94,11 +94,66 @@ cap = connect(rtsp_url)
 
 vehicle_data = {}
 
-# --- 5. DEBUG SNAPSHOTS ---
+# --- 5. DEBUG SNAPSHOTS & SPEED CAPTURES ---
 SNAPSHOT_DIR = os.environ.get('SNAPSHOT_DIR', '/app/debug')
 SNAPSHOT_INTERVAL_SECONDS = float(os.environ.get('SNAPSHOT_INTERVAL_SECONDS', 5))
 os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+
+# Speed captures: full frame saved with MPH stamp each time a speed fires.
+# Filenames: captures/2026-08-03_14-23-11_id4_28mph.jpg
+CAPTURES_DIR = os.environ.get('CAPTURES_DIR', '/app/captures')
+os.makedirs(CAPTURES_DIR, exist_ok=True)
+
 last_snapshot_time = 0
+
+
+def save_speed_capture(frame, box, track_id, speed_mph):
+    """Save a full frame with the vehicle highlighted and speed stamped on it."""
+    x1, y1, x2, y2 = [int(v) for v in box]
+    capture = frame.copy()
+
+    # Draw a bold green box around the vehicle
+    cv2.rectangle(capture, (x1, y1), (x2, y2), (0, 255, 0), 4)
+
+    # Build the label: speed + timestamp
+    ts = time.strftime('%Y-%m-%d %H:%M:%S')
+    label = f"{speed_mph:.1f} MPH"
+
+    # Choose font scale based on bounding box width so it always fits
+    box_w = max(x2 - x1, 1)
+    font_scale = max(1.5, box_w / 200)
+    thickness = max(2, int(font_scale * 2))
+    font = cv2.FONT_HERSHEY_SIMPLEX
+
+    # Measure text so we can draw a filled background behind it
+    (tw, th), baseline = cv2.getTextSize(label, font, font_scale, thickness)
+    pad = 10
+    label_x = max(x1, 0)
+    label_y = max(y1 - th - pad * 2, th + pad)  # above box, or below top edge
+
+    # Black background pill behind the text
+    cv2.rectangle(capture,
+                  (label_x, label_y - th - pad),
+                  (label_x + tw + pad * 2, label_y + baseline),
+                  (0, 0, 0), cv2.FILLED)
+
+    # White speed text
+    cv2.putText(capture, label,
+                (label_x + pad, label_y),
+                font, font_scale, (255, 255, 255), thickness, cv2.LINE_AA)
+
+    # Smaller timestamp in the bottom-left corner of the frame
+    cv2.putText(capture, ts,
+                (10, capture.shape[0] - 10),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+
+    # Save: captures/2026-08-03_14-23-11_id4_28mph.jpg
+    ts_file = time.strftime('%Y-%m-%d_%H-%M-%S')
+    filename = f"{ts_file}_id{track_id}_{int(speed_mph)}mph.jpg"
+    filepath = os.path.join(CAPTURES_DIR, filename)
+    cv2.imwrite(filepath, capture)
+    print(f"[{ts}] Capture saved: {filename}")
+
 
 while True:
     if not cap.isOpened():
@@ -217,6 +272,7 @@ while True:
                             speed_mph = speed_fps * 0.681818
                             print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
                                   f"Vehicle {track_id} clocked at: {speed_mph:.2f} MPH")
+                            save_speed_capture(frame, box, track_id, speed_mph)
                             data['speed_calculated'] = True
 
 cap.release()
