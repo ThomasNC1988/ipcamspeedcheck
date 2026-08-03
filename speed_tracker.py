@@ -20,12 +20,14 @@ from ultralytics import YOLO
 # --- 1. SET UP THE PERSPECTIVE MATRIX ---
 # Calibrated against the 704x480 driveway zone (top edge = far/near garage,
 # bottom edge = near/close to camera; cars travel vertically in frame here).
-pts_source = np.float32([[510, 195], [650, 195], [510, 270], [650, 270]])
+# Points are ordered clockwise (TL, TR, BR, BL) so the debug overlay draws a
+# proper rectangle instead of crossed diagonals.
+pts_source = np.float32([[282, 88], [390, 88], [390, 158], [282, 158]])
 scale = 10
 distance_feet = 25
 width_pixels = distance_feet * scale
 height_pixels = 150
-pts_target = np.float32([[0, 0], [0, height_pixels], [width_pixels, 0], [width_pixels, height_pixels]])
+pts_target = np.float32([[0, 0], [0, height_pixels], [width_pixels, height_pixels], [width_pixels, 0]])
 matrix = cv2.getPerspectiveTransform(pts_source, pts_target)
 
 # --- 2. INITIALIZE YOLO TRACKER (This is the line that was missing!) ---
