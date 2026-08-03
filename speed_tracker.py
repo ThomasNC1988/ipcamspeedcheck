@@ -25,7 +25,7 @@ from ultralytics import YOLO
 # The 25-foot measured distance spans the LEFT edge to the RIGHT edge of
 # this box, so we map that horizontal span onto the Y axis of the warped
 # image — making ty the travel axis used for speed calculation.
-pts_source = np.float32([[262, 88], [370, 88], [370, 158], [262, 158]])
+pts_source = np.float32([[500, 1300], [1500, 1300], [1500, 1400], [500, 1400]])
 scale = 10
 distance_feet = 25
 width_pixels = distance_feet * scale   # 250 px — lateral width of zone
