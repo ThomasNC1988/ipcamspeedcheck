@@ -17,38 +17,64 @@ torch.backends.mkldnn.enabled = False
 
 from ultralytics import YOLO
 
-# --- 1. SET UP THE PERSPECTIVE MATRIX ---
-# Calibrated against the 704x480 driveway zone. Cars now travel
-# HORIZONTALLY through the frame (left-to-right or right-to-left).
-# pts_source: the 4 corners of the measurement zone in the camera image,
-# ordered clockwise (TL, TR, BR, BL).
-# The 25-foot measured distance spans the LEFT edge to the RIGHT edge of
-# this box, so we map that horizontal span onto the Y axis of the warped
-# image — making ty the travel axis used for speed calculation.
-pts_source = np.float32([[500, 1300], [1500, 1300], [1500, 1400], [500, 1400]])
-scale = 10
-distance_feet = 25
-width_pixels = distance_feet * scale   # 250 px — lateral width of zone
-height_pixels = 150                    # depth of zone (perpendicular to travel)
+# --- 1. CONFIGURATION FROM ENVIRONMENT VARIABLES ---
+# Zone corners (clockwise: TL, TR, BR, BL) in camera pixel coordinates.
+# Set these by reading the pixel grid on the debug snapshot.
+# Example: ZONE_TL=262,88  ZONE_TR=370,88  ZONE_BR=370,158  ZONE_BL=262,158
+def _parse_point(env_key, default):
+    raw = os.environ.get(env_key, default)
+    try:
+        x, y = raw.split(',')
+        return [float(x), float(y)]
+    except Exception:
+        sys.exit(f"Invalid value for {env_key}='{raw}'. Expected format: x,y  e.g. 262,88")
 
-# Clockwise mapping: TL→(0,0), TR→(width,0), BR→(width,height), BL→(0,height)
-# The left-to-right span of pts_source now maps to 0→width_pixels on the X
-# axis, and the near-to-far depth maps to 0→height_pixels on Y.
-# For horizontal tracking we measure travel along the X axis (tx).
+ZONE_TL = _parse_point('ZONE_TL', '262,88')
+ZONE_TR = _parse_point('ZONE_TR', '370,88')
+ZONE_BR = _parse_point('ZONE_BR', '370,158')
+ZONE_BL = _parse_point('ZONE_BL', '262,158')
+
+# Real-world distance that the zone spans horizontally, in feet.
+ZONE_DISTANCE_FEET = float(os.environ.get('ZONE_DISTANCE_FEET', '25'))
+
+# Internal scale: pixels per foot in the warped image. Higher = more precision.
+ZONE_SCALE = float(os.environ.get('ZONE_SCALE', '10'))
+
+# Depth of the warped zone image (perpendicular to travel direction), in pixels.
+ZONE_DEPTH_PIXELS = float(os.environ.get('ZONE_DEPTH_PIXELS', '150'))
+
+# A vehicle must cross this fraction of the zone before a speed is recorded.
+MIN_TRAVEL_FRACTION = float(os.environ.get('MIN_TRAVEL_FRACTION', '0.8'))
+
+# How many pixels a vehicle must move from its first-seen position before it
+# is considered moving (filters out parked cars / false detections).
+MOTION_THRESHOLD_PIXELS = float(os.environ.get('MOTION_THRESHOLD_PIXELS', '15'))
+
+# --- 2. SET UP THE PERSPECTIVE MATRIX ---
+# pts_source: zone corners in camera image space (clockwise TL→TR→BR→BL).
+# pts_target: maps those corners into a flat top-down rectangle where the
+#             horizontal axis (tx) represents the real-world travel distance.
+pts_source = np.float32([ZONE_TL, ZONE_TR, ZONE_BR, ZONE_BL])
+width_pixels = ZONE_DISTANCE_FEET * ZONE_SCALE   # e.g. 25 ft × 10 = 250 px
+height_pixels = ZONE_DEPTH_PIXELS
+
 pts_target = np.float32([
-    [0,           0],            # TL
-    [width_pixels, 0],           # TR
+    [0,           0],             # TL
+    [width_pixels, 0],            # TR
     [width_pixels, height_pixels],# BR
-    [0,           height_pixels] # BL
+    [0,           height_pixels]  # BL
 ])
 matrix = cv2.getPerspectiveTransform(pts_source, pts_target)
 
-# --- 2. INITIALIZE YOLO TRACKER ---
+# --- 3. INITIALIZE YOLO TRACKER ---
 print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Loading YOLO model...")
 model = YOLO('yolov8n.pt')
 print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Model loaded.")
+print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Config: zone TL={ZONE_TL} TR={ZONE_TR} BR={ZONE_BR} BL={ZONE_BL} | "
+      f"{ZONE_DISTANCE_FEET}ft @ scale={ZONE_SCALE} | depth={ZONE_DEPTH_PIXELS}px | "
+      f"min_travel={MIN_TRAVEL_FRACTION} | motion_threshold={MOTION_THRESHOLD_PIXELS}px")
 
-# --- 3. VIDEO PROCESSING SETUP ---
+# --- 4. VIDEO PROCESSING SETUP ---
 rtsp_url = os.environ.get('RTSP_URL')
 if not rtsp_url:
     sys.exit("RTSP_URL environment variable is not set.")
@@ -67,10 +93,8 @@ def connect(url):
 cap = connect(rtsp_url)
 
 vehicle_data = {}
-MOTION_THRESHOLD_PIXELS = 15
-MIN_TRAVEL_FRACTION = 0.8
 
-# --- 4. DEBUG SNAPSHOTS ---
+# --- 5. DEBUG SNAPSHOTS ---
 SNAPSHOT_DIR = os.environ.get('SNAPSHOT_DIR', '/app/debug')
 SNAPSHOT_INTERVAL_SECONDS = float(os.environ.get('SNAPSHOT_INTERVAL_SECONDS', 5))
 os.makedirs(SNAPSHOT_DIR, exist_ok=True)
@@ -185,7 +209,7 @@ while True:
                     distance_covered_pixels = abs(data['latest_tx'] - data['entry_tx'])
 
                     if distance_covered_pixels >= MIN_TRAVEL_FRACTION * width_pixels:
-                        distance_covered_feet = distance_covered_pixels / scale
+                        distance_covered_feet = distance_covered_pixels / ZONE_SCALE
                         time_seconds = data['latest_time'] - data['entry_time']
 
                         if time_seconds > 0:
