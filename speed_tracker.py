@@ -82,13 +82,29 @@ while True:
     now = time.time()
     if now - last_snapshot_time >= SNAPSHOT_INTERVAL_SECONDS:
         last_snapshot_time = now
+        frame_h, frame_w = frame.shape[:2]
         annotated = results[0].plot()
+
         # Draw the calibrated measurement zone (pts_source) in red so it's
         # easy to see whether it still lines up with the road in frame.
         cv2.polylines(annotated, [pts_source.astype(np.int32)], isClosed=True, color=(0, 0, 255), thickness=2)
+
+        # Draw a labeled grid so pixel coordinates can be read directly off
+        # the image for recalibrating pts_source.
+        grid_step = 100
+        for gx in range(0, frame_w, grid_step):
+            cv2.line(annotated, (gx, 0), (gx, frame_h), (0, 255, 255), 1)
+            cv2.putText(annotated, str(gx), (gx + 2, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 255), 1)
+        for gy in range(0, frame_h, grid_step):
+            cv2.line(annotated, (0, gy), (frame_w, gy), (0, 255, 255), 1)
+            cv2.putText(annotated, str(gy), (2, gy + 12), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 255), 1)
+
+        cv2.putText(annotated, f"{frame_w}x{frame_h}", (frame_w - 150, frame_h - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+
         detection_count = 0 if results[0].boxes.id is None else len(results[0].boxes.id)
         cv2.imwrite(os.path.join(SNAPSHOT_DIR, 'latest.jpg'), annotated)
-        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Snapshot saved. Tracked objects this frame: {detection_count}")
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Snapshot saved ({frame_w}x{frame_h}). Tracked objects this frame: {detection_count}")
 
     if results[0].boxes.id is not None:
         boxes = results[0].boxes.xyxy.cpu().numpy()
