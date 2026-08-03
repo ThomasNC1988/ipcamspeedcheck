@@ -7,7 +7,9 @@ services:
     restart: unless-stopped
     devices:
       # Pass the Intel Arc GPU into the container
-      - /dev/dri:/dev/dri 
+      - /dev/dri:/dev/dri
+    volumes:
+      - ./debug:/app/debug
     environment:
       - TZ=America/New_York
       - RTSP_URL=${RTSP_URL}

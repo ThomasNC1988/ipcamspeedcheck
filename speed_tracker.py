@@ -52,6 +52,15 @@ cap = connect(rtsp_url)
 vehicle_data = {}
 MOTION_THRESHOLD_PIXELS = 15
 
+# --- 4. DEBUG SNAPSHOTS ---
+# Periodically write the latest frame (with detection boxes and the
+# calibrated measurement zone overlaid) so it can be inspected from
+# outside the container without a display.
+SNAPSHOT_DIR = os.environ.get('SNAPSHOT_DIR', '/app/debug')
+SNAPSHOT_INTERVAL_SECONDS = float(os.environ.get('SNAPSHOT_INTERVAL_SECONDS', 5))
+os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+last_snapshot_time = 0
+
 while True:
     if not cap.isOpened():
         print("Stream not open. Retrying in 5s...")
@@ -69,7 +78,18 @@ while True:
     
     # Run YOLO tracking
     results = model.track(frame, persist=True, classes=[2, 3, 5, 7], verbose=False)
-    
+
+    now = time.time()
+    if now - last_snapshot_time >= SNAPSHOT_INTERVAL_SECONDS:
+        last_snapshot_time = now
+        annotated = results[0].plot()
+        # Draw the calibrated measurement zone (pts_source) in red so it's
+        # easy to see whether it still lines up with the road in frame.
+        cv2.polylines(annotated, [pts_source.astype(np.int32)], isClosed=True, color=(0, 0, 255), thickness=2)
+        detection_count = 0 if results[0].boxes.id is None else len(results[0].boxes.id)
+        cv2.imwrite(os.path.join(SNAPSHOT_DIR, 'latest.jpg'), annotated)
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Snapshot saved. Tracked objects this frame: {detection_count}")
+
     if results[0].boxes.id is not None:
         boxes = results[0].boxes.xyxy.cpu().numpy()
         track_ids = results[0].boxes.id.int().cpu().numpy()
