@@ -22,7 +22,7 @@ from ultralytics import YOLO
 # bottom edge = near/close to camera; cars travel vertically in frame here).
 # Points are ordered clockwise (TL, TR, BR, BL) so the debug overlay draws a
 # proper rectangle instead of crossed diagonals.
-pts_source = np.float32([[282, 88], [390, 88], [390, 158], [282, 158]])
+pts_source = np.float32([[282, 68], [390, 68], [390, 138], [282, 138]])
 scale = 10
 distance_feet = 25
 width_pixels = distance_feet * scale
